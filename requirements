@@ -5,4 +5,3 @@ numpy
 pyglm
 pywavefront
 Pillow
-pyglet == 1.5.24
