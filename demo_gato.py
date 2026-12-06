@@ -8,8 +8,7 @@
   Setas esquerda/direita  girar a câmera
   ESC  sair
 """
-from malha import carregar_textura
-import os
+from pathlib import Path
 import math
 import random
 
@@ -19,7 +18,8 @@ from OpenGL.GL import *
 
 from criandoObjetos import catBed, mouse, tunnel
 from gato import Gato
-from malha import Cubo, MalhaOBJ, Shader
+from malha import Cubo, MalhaOBJ, Shader, carregar_textura
+from quarto import Quarto
 
 
 def matriz_objeto(objeto):
@@ -51,28 +51,23 @@ def main():
 
     shader = Shader()
     cubo = Cubo()
+    # [ALTERAÇÃO - merge] A branch lights criava o gato em y = 0.25, mas o chão do
+    # quarto fica em y = 0 e ir_para() leva o gato para y = 0 (ele "descia" ao andar).
+    # Ficou a posição da master: o gato nasce no chão.
     gato = Gato(cubo)
     cama = MalhaOBJ(catBed.obj)
     rato = MalhaOBJ(mouse.obj)
     tunel = MalhaOBJ(tunnel.obj)
+    # [ALTERAÇÃO - passo 5] O quarto da branch lights substitui o cubo achatado
+    # que servia de chão. A escala dele agora é calculada em quarto.py.
+    quarto = Quarto()
 
     # Carrega a textura do pelo do gato
-    caminho_textura = os.path.join(
-        os.path.dirname(__file__),
-        "textures",
-        "pelagemGato.jpg"
-    )
-
-    textura_gato = carregar_textura(caminho_textura)
+    caminho_textura = Path(__file__).resolve().parent / "textures" / "pelagemGato.jpg"
+    textura_gato = carregar_textura(str(caminho_textura))
 
     shader.usar()
-
-    local_textura = glGetUniformLocation(
-        shader.id,
-        "uTextura"
-    )
-
-    glUniform1i(local_textura, 0)
+    shader.sampler2D("uTextura", 0)
 
     dinheiro = 0
     angulo_camera = 0.8
@@ -121,48 +116,34 @@ def main():
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
         # câmera girando em volta do gato
+        # [ALTERAÇÃO - merge] Distância e altura da câmera e posição da luz vieram da
+        # branch lights (1.75 / 1.0 e luz no centro do teto), que foram ajustadas para
+        # o quarto com paredes. Os valores da master (0.8 / 0.2) eram para o chão solto.
         alvo = gato.posicao + glm.vec3(0, 0.2, 0)
-        olho = alvo + glm.vec3(0.8 * math.sin(angulo_camera),
-                               0.2, 0.8 * math.cos(angulo_camera))
+        olho = alvo + glm.vec3(1.75 * math.sin(angulo_camera),
+                               1.0, 1.75 * math.cos(angulo_camera))
         shader.usar()
         shader.mat4("uView", glm.lookAt(olho, alvo, glm.vec3(0, 1, 0)))
         shader.mat4("uProj", glm.perspective(
             glm.radians(45), w / max(h, 1), 0.05, 50))
         shader.vec3("uViewPos", olho)
-        shader.vec3("uLuz.posicao", (1.2, 2.5, 1.5))
+        shader.vec3("uLuz.posicao", (0.0, 5.0, 0.0))
         shader.vec3("uLuz.cor", (1, 1, 1))
         shader.vec3("uLuzAmbiente", (0.35, 0.35, 0.4))
-        # Desenha o chão sem textura
-        shader.bool("uUsarTextura", False)
 
-        shader.material((0.55, 0.42, 0.32))  # chão
-        chao = glm.scale(glm.translate(
-            glm.mat4(1), glm.vec3(0, -0.025, 0)), glm.vec3(3, 0.05, 3))
-        shader.material((0.55, 0.42, 0.32))
-        chao = glm.scale(
-            glm.translate(glm.mat4(1), glm.vec3(0, -0.025, 0)),
-            glm.vec3(3, 0.05, 3)
-        )
-        cubo.desenhar(shader, chao)
+        quarto.desenhar(shader)
 
-        # Ativa a textura para o gato
+        # Ativa a textura para o gato (depois do quarto, que usa a madeira na unidade 0)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, textura_gato)
-
-        shader.bool("uUsarTextura", True)
-
         gato.desenhar(shader)
-
-        shader.bool("uUsarTextura", False)
-        cama.desenhar(shader, matriz_objeto(catBed))
-        rato.desenhar(shader, matriz_objeto(mouse))
-        tunel.desenhar(shader, matriz_objeto(tunnel))
-
-        glfw.set_window_title(
-            janela, f"Gato  |  {gato.estado}  |  dinheiro: ${dinheiro}")
         # Desvincula a textura após desenhar o gato
         glBindTexture(GL_TEXTURE_2D, 0)
         shader.bool("uUsarTextura", False)
+
+        cama.desenhar(shader, matriz_objeto(catBed))
+        rato.desenhar(shader, matriz_objeto(mouse))
+        tunel.desenhar(shader, matriz_objeto(tunnel))
 
         glfw.set_window_title(
             janela, f"Gato  |  {gato.estado}  |  dinheiro: ${dinheiro}")

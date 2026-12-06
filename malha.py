@@ -6,7 +6,17 @@ from OpenGL.GL import *
 from PIL import Image
 import os
 
+# [ALTERAÇÃO - passo 3] Cache de texturas: a mesma imagem só é enviada à GPU uma vez.
+# Antes, visaoIsometrica.py chamava MalhaOBJ.carregarTextura() a cada frame,
+# criando uma textura nova por quadro (vazamento de memória de GPU).
+_texturas_carregadas = {}
+
+
 def carregar_textura(caminho):
+    caminho = os.path.abspath(caminho)
+    if caminho in _texturas_carregadas:
+        return _texturas_carregadas[caminho]
+
     imagem = Image.open(caminho).convert("RGB")
     imagem = imagem.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
 
@@ -47,7 +57,37 @@ def carregar_textura(caminho):
 
     glBindTexture(GL_TEXTURE_2D, 0)
 
+    _texturas_carregadas[caminho] = textura
     return textura
+
+
+# [ALTERAÇÃO - passo 3] criar_vao() reúne o código que estava repetido em
+# criandoObjetos.abrindoVao/abrindoVbo, Cubo.__init__ e nas duas versões de
+# MalhaOBJ.__init__. A lógica é a mesma: um VBO intercalado com
+# posição (3 floats), normal (3 floats) e UV (2 floats) por vértice.
+def criar_vao(dados):
+    dados = np.ascontiguousarray(dados, dtype=np.float32)
+
+    vao = glGenVertexArrays(1)
+    vbo = glGenBuffers(1)
+    glBindVertexArray(vao)
+    glBindBuffer(GL_ARRAY_BUFFER, vbo)
+    glBufferData(GL_ARRAY_BUFFER, dados.nbytes, dados, GL_STATIC_DRAW)
+
+    passo = 8 * 4
+    for local, tamanho, deslocamento in (
+        (0, 3, 0),   # posição
+        (1, 3, 12),  # normal
+        (2, 2, 24),  # UV
+    ):
+        glVertexAttribPointer(
+            local, tamanho, GL_FLOAT, GL_FALSE,
+            passo, ctypes.c_void_p(deslocamento)
+        )
+        glEnableVertexAttribArray(local)
+
+    glBindVertexArray(0)
+    return vao
 
 VERT = """
 #version 330 core
@@ -138,6 +178,9 @@ class Shader:
     def bool(self, nome, b):
         glUniform1i(self._loc(nome), int(b))
 
+    def sampler2D(self, nome, unidade):
+        glUniform1i(self._loc(nome), unidade)
+
     def material(self, cor, especular=0.1, brilho=8.0):
         self.vec3("uMaterial.cor", cor)
         self.float("uMaterial.especular", especular)
@@ -162,17 +205,7 @@ class Cubo:
                 dados += [*cantos[i], *n, *uvs[i]]
         verts = np.array(dados, dtype=np.float32)
         self.n = len(verts) // 8
-
-        self.vao = glGenVertexArrays(1)
-        vbo = glGenBuffers(1)
-        glBindVertexArray(self.vao)
-        glBindBuffer(GL_ARRAY_BUFFER, vbo)
-        glBufferData(GL_ARRAY_BUFFER, verts.nbytes, verts, GL_STATIC_DRAW)
-        passo = 8 * 4
-        for loc, tam, off in ((0, 3, 0), (1, 3, 12), (2, 2, 24)):
-            glVertexAttribPointer(loc, tam, GL_FLOAT, GL_FALSE, passo, ctypes.c_void_p(off))
-            glEnableVertexAttribArray(loc)
-        glBindVertexArray(0)
+        self.vao = criar_vao(verts)
 
     def desenhar(self, shader, modelo):
         shader.mat4("uModel", modelo)
@@ -181,8 +214,14 @@ class Cubo:
 
 
 class MalhaOBJ:
-    def __init__(self, cena):
+    # [ALTERAÇÃO - passo 3] Ficou a versão da master (lê as cores de cada material do
+    # MTL e calcula normais quando faltam). Da versão da branch lights veio a ideia da
+    # textura, agora como parâmetro opcional: textura = id devolvido por carregar_textura().
+    def __init__(self, cena, textura=None, especular=0.1, brilho=8.0):
         self.partes = []
+        self.textura = textura
+        self.especular = especular
+        self.brilho = brilho
 
         for mesh in cena.meshes.values():
             for material in mesh.materials:
@@ -252,40 +291,22 @@ class MalhaOBJ:
                         f"Cor difusa inválida no material {material.name}: {cor}"
                     )
 
-                vao = glGenVertexArrays(1)
-                vbo = glGenBuffers(1)
-                glBindVertexArray(vao)
-                glBindBuffer(GL_ARRAY_BUFFER, vbo)
-                glBufferData(
-                    GL_ARRAY_BUFFER,
-                    vertices.nbytes,
-                    vertices,
-                    GL_STATIC_DRAW,
-                )
-
-                passo = 8 * vertices.itemsize
-                for local, tamanho, deslocamento_bytes in (
-                    (0, 3, 0),
-                    (1, 3, 12),
-                    (2, 2, 24),
-                ):
-                    glVertexAttribPointer(
-                        local,
-                        tamanho,
-                        GL_FLOAT,
-                        GL_FALSE,
-                        passo,
-                        ctypes.c_void_p(deslocamento_bytes),
-                    )
-                    glEnableVertexAttribArray(local)
-
-                glBindVertexArray(0)
+                vao = criar_vao(vertices)
                 self.partes.append((vao, len(vertices), tuple(cor)))
 
     def desenhar(self, shader, modelo):
         shader.mat4("uModel", modelo)
+        # [ALTERAÇÃO - passo 3] glActiveTexture + glBindTexture no lugar de
+        # glBindTextureUnit, que é do OpenGL 4.5 (a janela pede contexto 3.3).
+        if self.textura is not None:
+            glActiveTexture(GL_TEXTURE0)
+            glBindTexture(GL_TEXTURE_2D, self.textura)
+            shader.sampler2D("uTextura", 0)
+        shader.bool("uUsarTextura", self.textura is not None)
+
         for vao, quantidade, cor in self.partes:
-            shader.material(cor)
+            shader.material(cor, self.especular, self.brilho)
             glBindVertexArray(vao)
             glDrawArrays(GL_TRIANGLES, 0, quantidade)
         glBindVertexArray(0)
+        shader.bool("uUsarTextura", False)
