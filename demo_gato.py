@@ -20,6 +20,7 @@ from criandoObjetos import catBed, mouse, tunnel
 from gato import Gato
 from malha import Cubo, MalhaOBJ, Shader, carregar_textura
 from quarto import Quarto
+import cena
 
 
 def matriz_objeto(objeto):
@@ -55,9 +56,7 @@ def main():
     # quarto fica em y = 0 e ir_para() leva o gato para y = 0 (ele "descia" ao andar).
     # Ficou a posição da master: o gato nasce no chão.
     gato = Gato(cubo)
-    cama = MalhaOBJ(catBed.obj)
-    rato = MalhaOBJ(mouse.obj)
-    tunel = MalhaOBJ(tunnel.obj)
+    moveis = cena.criar_moveis_iniciais()
     # [ALTERAÇÃO - passo 5] O quarto da branch lights substitui o cubo achatado
     # que servia de chão. A escala dele agora é calculada em quarto.py.
     quarto = Quarto()
@@ -141,9 +140,8 @@ def main():
         glBindTexture(GL_TEXTURE_2D, 0)
         shader.bool("uUsarTextura", False)
 
-        cama.desenhar(shader, matriz_objeto(catBed))
-        rato.desenhar(shader, matriz_objeto(mouse))
-        tunel.desenhar(shader, matriz_objeto(tunnel))
+        for movel in moveis:
+            movel.desenhar(shader)
 
         glfw.set_window_title(
             janela, f"Gato  |  {gato.estado}  |  dinheiro: ${dinheiro}")
