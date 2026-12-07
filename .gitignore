@@ -1,2 +1,6 @@
 .catRoom
 venv/
+__pycache__/
+*.pyc
+*.bak
+.venv

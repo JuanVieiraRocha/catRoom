@@ -1,9 +1,14 @@
-import OpenGL.GL as openGL
-import OpenGL.GL.shaders as gls
-import numpy as np
-import ctypes
 from pathlib import Path
 from loadObj import loadObj
+
+# [ALTERAÇÃO - passo 3] As funções auxiliares de OpenGL deste arquivo foram removidas
+# porque já existiam em malha.py com o mesmo papel:
+#   abrindoVao / abrindoVbo          -> malha.criar_vao
+#   shaderFacilitado / lendoArquivoGlsl -> malha.Shader
+#   corDeFundo / limpaBuffer         -> glClearColor / glClear direto no loop
+#   criarChao, criarTriangulo        -> o chão agora é o Quarto (quarto.py)
+#   objetos()                        -> desenhava com OpenGL antigo (loadObj.draw)
+# Ficou aqui só o catálogo de móveis. Ele será absorvido por cena.py (passo 4).
 
 OBJ_DIR = Path(__file__).resolve().parent / "objects"
 
@@ -13,73 +18,3 @@ mouse = loadObj(obj_path=str(OBJ_DIR / "mouse.obj"), position=(
     1.5, 1.07, 1.5), scale=(0.16, 0.16, 0.16))
 tunnel = loadObj(obj_path=str(OBJ_DIR / "tunnel.obj"), position=(
     0.9, 1.076, 0.9), scale=(1.8, 1.8, 1.8))
-
-
-def corDeFundo(r, g, b, a):
-    openGL.glClearColor(r, g, b, a)
-
-
-def abrindoVao(id):
-    vaoId = openGL.glGenVertexArrays(id)
-    openGL.glBindVertexArray(vaoId)
-    return vaoId
-
-
-def abrindoVbo(id, vertices, tipoDeDesenhoDoOpenGL, codigoDeObj, dimensoesVertice):
-    vboId = openGL.glGenBuffers(id)
-    openGL.glBindBuffer(openGL.GL_ARRAY_BUFFER, vboId)
-    openGL.glBindBuffer(openGL.GL_ARRAY_BUFFER, vboId)
-    openGL.glBufferData(openGL.GL_ARRAY_BUFFER,
-                        vertices.nbytes, vertices, tipoDeDesenhoDoOpenGL)
-    openGL.glVertexAttribPointer(codigoDeObj,
-                                 dimensoesVertice,
-                                 openGL.GL_FLOAT,
-                                 openGL.GL_FALSE,
-                                 dimensoesVertice*4,
-                                 ctypes.c_void_p(0))
-    openGL.glEnableVertexAttribArray(codigoDeObj)
-
-
-def lendoArquivoGlsl(caminhoDoArquivo):
-    with open(caminhoDoArquivo, 'r') as file:
-        source = file.read()
-    print(f'Arquivo de nome: {caminhoDoArquivo} foi lido')
-    print(source)
-    return source
-
-
-def limpaBuffer():
-    openGL.glClear(openGL.GL_COLOR_BUFFER_BIT | openGL.GL_DEPTH_BUFFER_BIT)
-
-
-def shaderFacilitado(arquivoVertex, arquivoFragment, shaderId):
-    vsId = gls.compileShader(arquivoVertex, openGL.GL_VERTEX_SHADER)
-    fsId = gls.compileShader(arquivoFragment, openGL.GL_FRAGMENT_SHADER)
-    shaderId = gls.compileProgram(vsId, fsId)
-    return shaderId
-
-
-# CRIAÇÃO DE OBJETOS
-def criarChao(matriz, xinit, xend, y, zinit, zend):
-    matriz = [
-        [xinit, y, zinit],
-        [xend, y, zinit],
-        [xinit, y, zend],
-        [xend, y, zend],
-    ]
-    return matriz
-
-
-def criarTriangulo(matriz, altura, comprimento):
-    matriz = [
-        [comprimento/2, altura],
-        [comprimento, 0],
-        [-comprimento/2, 0],
-    ]
-    return matriz
-
-
-def objetos():
-    catBed.draw()
-    mouse.draw()
-    tunnel.draw()

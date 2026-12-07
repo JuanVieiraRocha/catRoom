@@ -1,3 +1,15 @@
-O arquivo "main.py" é o protótipo da câmera isométrica, que será usada para mover móveis e olhar o quarto.
+Estado da branch "final" (unificação em andamento)
 
-O arquivo "demo_gato.py" é o protótipo da câmera próxima, onde o gato pode se mover pelo quarto e há interações, como brincar, fazer carinho e comer.
+Programas que rodam hoje:
+  python demo_gato.py         -> câmera próxima, seguindo o gato, dentro do quarto (ações: brincar, carinho, comer)
+  python visaoIsometrica.py   -> câmera isométrica do quarto (setas, W/S para zoom)
+
+Os dois usam o mesmo quarto (quarto.py, 4,5 m) e a mesma base de renderização (malha.py).
+
+Arquivos com pseudocódigo comentado, a implementar (passos 4, 6 e 7 do plano):
+  cena.py    -> classe ObjetoCena e catálogo de móveis
+  camera.py  -> classe Camera com os modos isométrico e seguir gato
+  main.py    -> classe Jogo: um programa só, Tab alterna entre decorar e brincar
+
+Quando main.py estiver pronto, demo_gato.py, visaoIsometrica.py, projecao.py,
+criandoObjetos.py e loadObj.py podem ser apagados.
