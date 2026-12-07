@@ -1,22 +1,3 @@
-# =============================================================================
-# main.py  -  PASSOS 7, 8, 9 e 10 DO PLANO: o jogo único com a classe Jogo
-# =============================================================================
-# Arquivo só com pseudocódigo comentado. Implementar seguindo o PDF
-# "Passo a passo de implementação" (seções Passo 7 a Passo 10).
-#
-# Este arquivo depende de cena.py (passo 4) e camera.py (passo 6).
-# Enquanto ele não estiver pronto, os programas que rodam são:
-#   python demo_gato.py         (visão do gato)
-#   python visaoIsometrica.py   (visão isométrica)
-#
-# Ideia: um mundo só (quarto, móveis, gato) e duas câmeras sobre ele.
-#   - modo "decorar": câmera isométrica, mover móveis
-#   - modo "brincar": câmera seguindo o gato, ações do gato
-# O loop é o mesmo nos dois modos; só mudam a câmera e o que as teclas fazem.
-#
-# -----------------------------------------------------------------------------
-# IMPORTS
-# -----------------------------------------------------------------------------
 from pathlib import Path
 import random
 import glfw
@@ -33,6 +14,7 @@ PASTA = Path(__file__).resolve().parent
 # -----------------------------------------------------------------------------
 # CLASSE Jogo  (passo 7)
 # -----------------------------------------------------------------------------
+
 class Jogo:
 
     def __init__(self):
@@ -64,7 +46,8 @@ class Jogo:
         glfw.set_key_callback(self.janela, self.tecla)
         glfw.set_scroll_callback(self.janela, self.rolar)
 
-    # ------------------------------------------------------------ entrada
+# ------------------------------------------------------------ entrada
+
     def tecla(self, janela, key, scancode, acao, mods):     # passos 8 e 9
         if acao != glfw.PRESS:
             return
@@ -78,7 +61,7 @@ class Jogo:
         if self.camera.modo == SEGUIR_GATO:
             # mesmas teclas e mesma lógica de demo_gato.tecla()
             if key == glfw.KEY_W:
-                self.gato.ir_para(random.uniform(-1, 1), random.uniform(-1, 1))
+                self.gato.ir_para(random.uniform(-2, 2), random.uniform(-2, 2))
             if key == glfw.KEY_S:
                 self.gato.sentar()
             if key == glfw.KEY_F:
@@ -93,22 +76,19 @@ class Jogo:
                 self.gato.trocar_pelagem("cinza")
             if key == glfw.KEY_3:
                 self.gato.trocar_pelagem("frajola")
-        else:
-            (ISOMETRICA)
-            # W/A/S/D movem a câmera (lidas com get_key dentro de camera.atualizar)
-            # Aqui entram depois as teclas de decorar: escolher móvel, girar,
-            # confirmar posição (documento de próximos passos, etapa 3).
 
     def rolar(self, janela, xoffset, yoffset):
         if self.camera.modo == ISOMETRICA: 
             self.camera.zoom(yoffset)
 
-    # ------------------------------------------------------------ update
+# ------------------------------------------------------------ update
+
     def atualizar(self, dt):
         self.gato.update(dt)               # o gato anda sozinho também no modo decorar
         self.camera.atualizar(self.janela, dt, self.gato)
 
-    # ------------------------------------------------------------ desenho
+# ------------------------------------------------------------ desenho
+
     def configurar_luzes(self):
         # mesmos valores de demo_gato.py e visaoIsometrica.py (eram iguais nos dois)
         self.shader.vec3("uLuz.posicao", (0.0, 5.0, 0.0))
@@ -128,9 +108,11 @@ class Jogo:
         self.shader.mat4("uProj", self.camera.projecao(largura / altura))
         self.shader.vec3("uViewPos", self.camera.posicao_olho())
         self.configurar_luzes()
-
+        self.shader.float("uAlturaCorte", 100.0)
+        if self.camera.modo == ISOMETRICA:
+            self.shader.float("uAlturaCorte", 0.6)
         self.quarto.desenhar(self.shader)
-
+        self.shader.float("uAlturaCorte", 100.0)
         # gato: mesma ordem de demo_gato.py (textura depois do quarto)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, self.textura_gato)
@@ -145,7 +127,8 @@ class Jogo:
         glfw.set_window_title(self.janela,
             f"catRoom  |  {modo}  |  {self.gato.estado}  |  dinheiro: ${self.dinheiro}")
 
-    # ------------------------------------------------------------ loop
+# ------------------------------------------------------------ loop
+
     def rodar(self):
         while not glfw.window_should_close(self.janela):
             glfw.poll_events()
@@ -160,11 +143,6 @@ class Jogo:
 # -----------------------------------------------------------------------------
 # PONTO DE ENTRADA
 # -----------------------------------------------------------------------------
+
 if __name__ == "__main__":
     Jogo().rodar()
-
-# -----------------------------------------------------------------------------
-# PASSO 10 (depois que este arquivo fizer tudo que os outros faziam)
-# -----------------------------------------------------------------------------
-# - Apagar demo_gato.py, visaoIsometrica.py e projecao.py.
-# - Atualizar LEIA.txt: "rode python main.py" + lista de teclas por modo.

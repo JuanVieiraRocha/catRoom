@@ -1,9 +1,7 @@
 Estado da branch "final" (unificação em andamento)
 
 Programas que rodam hoje:
-  python demo_gato.py         -> câmera próxima, seguindo o gato, dentro do quarto (ações: brincar, carinho, comer)
-  python visaoIsometrica.py   -> câmera isométrica do quarto (setas, W/S para zoom)
-
+  main.py -> ambas as câmeras funcionando com todos os comandos
 Os dois usam o mesmo quarto (quarto.py, 4,5 m) e a mesma base de renderização (malha.py).
 
 Arquivos com pseudocódigo comentado, a implementar (passos 4, 6 e 7 do plano):
@@ -11,5 +9,3 @@ Arquivos com pseudocódigo comentado, a implementar (passos 4, 6 e 7 do plano):
   camera.py  -> classe Camera com os modos isométrico e seguir gato
   main.py    -> classe Jogo: um programa só, Tab alterna entre decorar e brincar
 
-Quando main.py estiver pronto, demo_gato.py, visaoIsometrica.py, projecao.py,
-criandoObjetos.py e loadObj.py podem ser apagados.

@@ -17,7 +17,7 @@ class Camera:
         self.angulo_iso = math.pi / 4
         self.raio_iso = math.hypot(5.0, 5.0)
         self.altura_iso = 5.0
-        self.altura_visao = 22.0 * proporcao          # "zoom" da ortográfica
+        self.altura_visao = 11.0 * proporcao          # "zoom" da ortográfica
         self.velocidade_zoom = 12.0 * proporcao
         self.altura_visao_min = 5.0 * proporcao
         self.altura_visao_max = 40.0 * proporcao

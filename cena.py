@@ -30,6 +30,43 @@ class ObjetoCena:
         self.posicao = glm.vec3(posicao)    # metros, coordenadas do quarto
         self.rotacao_y = rotacao_y          # graus, giro em torno do eixo Y
         self.escala = glm.vec3(escala)
+        self.lugar = "chao"
+        self.material = None
+
+    def caixa(self):
+        m = self.matriz_modelo()
+        mn, mx = self.malha.minimo, self.malha.maximo
+        cantos = []
+        for x in (mn.x, mx.x):
+            for y in (mn.y, mx.y):
+                for z in (mn.z, mx.z):
+                    p = m * glm.vec4(x, y, z, 1.0)
+                    cantos.append(p)
+        xs = [c.x for c in cantos]; ys = [c.y for c in cantos]; zs = [c.z for c in cantos]
+        return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+
+    def sobrepoe(self, outro):
+        a = self.caixa(); b = outro.caixa()
+        folga = 0.01
+        return (a[0] < b[1] - folga and a[1] > b[0] + folga and a[4] < b[5] - folga and a[5] > b[4] + folga)
+
+    def topo(self):
+        return self.caixa()[3]
+
+    def contem(self, x, z):
+        c = self.caixa()
+        return c[0] <= x <= c[1] and c[4] <= z <= c[5]
+
+    def copia(self):
+        novo = ObjetoCena(self.nome, self.malha, self.posicao, self.rotacao_y, self.escala)
+        novo.lugar = self.lugar
+        novo.material = self.material
+        return novo
+
+    def apoiar_em(self, altura_apoio):
+        self.posicao.y = 0.0
+        base = self.caixa()[2]
+        self.posicao.y = altura_apoio - base
 
     def matriz_modelo(self):
         # Mesma lógica de demo_gato.matriz_objeto, mas SEM o desconto de

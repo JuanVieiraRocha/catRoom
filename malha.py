@@ -109,34 +109,84 @@ void main() {
 
 FRAG = """
 #version 330 core
-struct Luz { vec3 posicao; vec3 cor; };
+#define MAX_LUZES 4
+#define DIRECIONAL 0
+#define PONTUAL 1
+struct Luz {
+            int tipo;
+            vec3 posicao; 
+            vec3 cor;
+            vec3 direcao;
+            float constante;
+            float linear;
+            float quadratica;
+            };
 struct Material { vec3 cor; float especular; float brilho; };
+
 in vec3 vPos;
 in vec3 vNormal;
 in vec2 vUV;
-uniform Luz uLuz;
+uniform Luz uLuzes[MAX_LUZES];
+uniform int uNumLuzes;
 uniform vec3 uLuzAmbiente;
 uniform Material uMaterial;
 uniform vec3 uViewPos;
 uniform bool uUsarTextura;
 uniform sampler2D uTextura;
+
+uniform float uAlturaCorte;
+uniform bool uDestaque;
+uniform vec3 uCorDestaque;
+uniform float uAlfa;
+uniform bool uEmissivo;
 out vec4 FragColor;
+
+vec3 calcular_luz(Luz luz, vec3 n, vec3 v, vec3 base) {
+    vec3 l;
+    float atenuacao = 1.0;
+    if (luz.tipo == DIRECIONAL) {
+        l = normalize(-luz.direcao)
+    } else {
+        vec3 paraLuz = luz.posicao - vPos;
+        float d = length(paraLuz);
+        l = paraLuz / d;
+        atenuacao = 1.0 / (luz.constante + luz.linear * d + luz.quadratica * d * d)
+    }
+    vec3 r = reflect(-l, n);
+    vec3 difusa = max(dot(n, l), 0.0) * luz.cor * base;
+    vec3 espec  = uMaterial.especular * pow(max(dot(v, r), 0.0), uMaterial.brilho) * luz.cor;
+    return (difusa + espec) * atenuacao;
+}
 void main() {
+    if (vPos.y > uAlturaCorte){
+        discard;
+    }
+
     vec3 base = uMaterial.cor;
+
     if (uUsarTextura) {
         vec3 textura = texture(uTextura, vUV).rgb;
         base = textura * uMaterial.cor;
     }
+
+    if (uEmissivo) {
+        FragColor = vec4(base, 1.0);
+        return;
+    }
+
     vec3 n = normalize(vNormal);
-    vec3 l = normalize(uLuz.posicao - vPos);
     vec3 v = normalize(uViewPos - vPos);
-    vec3 r = reflect(-l, n);
-    vec3 ambiente = uLuzAmbiente * base;
-    vec3 difusa   = max(dot(n, l), 0.0) * uLuz.cor * base;
-    vec3 espec    = uMaterial.especular * pow(max(dot(v, r), 0.0), uMaterial.brilho) * uLuz.cor;
-    FragColor = vec4(ambiente + difusa + espec, 1.0);
+    vec3 cor = uLuzAmbiente * base;
+
+    for (int i = 0; i < uNumLuzes; i++){
+        cor += calcular_luz(uLuzes[i], n, v, base);
+    }
+    if (uDestaque) cor = mix(cor, uCorDestaque, 0.5);
+    FragColor = vec4(cor, uAlfa);
 }
 """
+
+
 
 
 class Shader:
@@ -157,6 +207,9 @@ class Shader:
         if not glGetShaderiv(s, GL_COMPILE_STATUS):
             raise RuntimeError(glGetShaderInfoLog(s).decode())
         return s
+
+    def int(self, nome, i):
+        glUniform1i(self._loc(nome), i)
 
     def usar(self):
         glUseProgram(self.id)
@@ -223,6 +276,7 @@ class MalhaOBJ:
         self.especular = especular
         self.brilho = brilho
 
+        todas_posicoes = []
         for mesh in cena.meshes.values():
             for material in mesh.materials:
                 dados = np.asarray(material.vertices, dtype=np.float32)
@@ -293,7 +347,11 @@ class MalhaOBJ:
 
                 vao = criar_vao(vertices)
                 self.partes.append((vao, len(vertices), tuple(cor)))
-
+                posicoes = dados[:, inicio:inicio + tamanho]
+                todas_posicoes.append(posicoes)
+        pts = np.concatenate(todas_posicoes)
+        self.minimo = glm.vec3(*pts.min(axis = 0))
+        self.maximo = glm.vec3(*pts.max(axis = 0))
     def desenhar(self, shader, modelo):
         shader.mat4("uModel", modelo)
         # [ALTERAÇÃO - passo 3] glActiveTexture + glBindTexture no lugar de

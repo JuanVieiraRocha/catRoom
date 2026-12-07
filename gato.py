@@ -10,7 +10,7 @@ Cada parte é o mesmo cubo unitário, desenhado com a matriz:
 import math
 import glm
 
-PX = 0.01  # 1 pixel = 2,5 cm
+PX = 0.02  # 1 pixel = 2,5 cm
 
 # 3 pelagens
 PELAGENS = {
