@@ -8,8 +8,18 @@ from quarto import Quarto
 from cena import criar_moveis_iniciais
 from camera import Camera, ISOMETRICA, SEGUIR_GATO
 from gato import Gato
+from luzes import Luz, PONTUAL, DIRECIONAL
 
 PASTA = Path(__file__).resolve().parent
+MATERIAIS = { # especular brilho aparência
+    "madeira": (0.15, 8.0), # fosca, reflexo largo e fraco
+    "tecido": (0.02, 2.0), # quase sem brilho
+    "papelao": (0.05, 4.0),
+    "plastico": (0.50, 32.0), # reflexo médio
+    "ceramica": (0.60, 48.0),
+    "metal": (0.90, 96.0), # reflexo forte e pequeno
+}
+
 
 # -----------------------------------------------------------------------------
 # CLASSE Jogo  (passo 7)
@@ -41,6 +51,11 @@ class Jogo:
         # 3. Estado do jogo
         self.dinheiro = 0
         self.anterior = glfw.get_time()
+        self.abajur_ligado = True
+        self.luzes = [
+            Luz(PONTUAL, (0.9, 0.9, 0.85), posicao=(0, 3.5, 0), linear=0.09, quadratica=0.032),
+            Luz(DIRECIONAL, (0.35, 0.40, 0.55), direcao=(-0.6, -0.5, 0.3)),
+        ]
 
         # 4. Callbacks de entrada
         glfw.set_key_callback(self.janela, self.tecla)
@@ -76,6 +91,8 @@ class Jogo:
                 self.gato.trocar_pelagem("cinza")
             if key == glfw.KEY_3:
                 self.gato.trocar_pelagem("frajola")
+            if key == glfw.KEY_L: 
+                self.abajur_ligado = not self.abajur_ligado
 
     def rolar(self, janela, xoffset, yoffset):
         if self.camera.modo == ISOMETRICA: 
@@ -87,6 +104,16 @@ class Jogo:
         self.gato.update(dt)               # o gato anda sozinho também no modo decorar
         self.camera.atualizar(self.janela, dt, self.gato)
 
+    def configurar_luzes(self):
+        luzes = self.luzes + self.luzes_dos_abajures()
+        for i, luz in enumerate(luzes[:4]):
+            luz.enviar(self.shader, i)
+        self.shader.int("uNumLuzes", min(len(luzes), 4))
+        self.shader.vec3("uLuzAmbiente", (0.25, 0.25, 0.30))
+        self.shader.float("uAlfa", 1.0)
+        self.shader.bool("uDestaque", False)
+        self.shader.bool("uEmissivo", False)
+    
 # ------------------------------------------------------------ desenho
 
     def configurar_luzes(self):
@@ -94,6 +121,16 @@ class Jogo:
         self.shader.vec3("uLuz.posicao", (0.0, 5.0, 0.0))
         self.shader.vec3("uLuz.cor", (1, 1, 1))
         self.shader.vec3("uLuzAmbiente", (0.35, 0.35, 0.4))
+
+    def luzes_dos_abajures(self):
+        resultado = []
+        for movel in self.moveis:
+            if movel.nome == "abajur":
+                luz = Luz(PONTUAL, (1.0, 0.6, 0.25), posicao=movel.posicao + glm.vec3(0, 0.3, 0), linear=0.7, quadratica= 1.8)
+                luz.ligada = self.abajur_ligado
+                resultado.append(luz)
+            return resultado
+        
 
     def desenhar(self):
         largura, altura = glfw.get_framebuffer_size(self.janela)

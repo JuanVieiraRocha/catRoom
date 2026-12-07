@@ -18,6 +18,14 @@ import pywavefront
 from malha import MalhaOBJ, carregar_textura
 #
 PASTA_OBJ = Path(__file__).resolve().parent / "objects"
+MATERIAIS = { # especular brilho aparência
+    "madeira": (0.15, 8.0), # fosca, reflexo largo e fraco
+    "tecido": (0.02, 2.0), # quase sem brilho
+    "papelao": (0.05, 4.0),
+    "plastico": (0.50, 32.0), # reflexo médio
+    "ceramica": (0.60, 48.0),
+    "metal": (0.90, 96.0), # reflexo forte e pequeno
+}
 #
 # -----------------------------------------------------------------------------
 # CLASSE ObjetoCena
@@ -91,10 +99,11 @@ class ObjetoCena:
 
 _malhas = {}   # dicionário: nome do arquivo -> MalhaOBJ
 
-def carregar_malha(arquivo_obj, textura=None):
-    if arquivo_obj not in _malhas: 
+def carregar_malha(arquivo_obj, textura=None, material=None):
+    if arquivo_obj not in _malhas:
         cena = pywavefront.Wavefront(str(PASTA_OBJ / arquivo_obj), collect_faces=True)
-        _malhas[arquivo_obj] = MalhaOBJ(cena, textura)
+        especular, brilho = MATERIAIS.get(material, (0.1, 8.0))
+        _malhas[arquivo_obj] = MalhaOBJ(cena, textura, especular, brilho)
     return _malhas[arquivo_obj]
 
 # IMPORTANTE: MalhaOBJ cria VAO/VBO, então carregar_malha só pode ser chamada
@@ -115,7 +124,10 @@ CATALOGO = {
 
 def criar_objeto(nome):
     dados = CATALOGO[nome]
-    malha = carregar_malha(dados["arquivo"])
+    textura = None
+    if "textura" in dados:
+        textura = carregar_textura(str(PASTA_TEX / dados["textura"]))
+        malha = carregar_malha(dados["arquivo"], textura, dados.get("material"))
     return ObjetoCena(nome, malha, dados["posicao"], 0.0, dados["escala"])
 
 def criar_moveis_iniciais():
