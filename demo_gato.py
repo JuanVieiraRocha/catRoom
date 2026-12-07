@@ -9,13 +9,13 @@
   ESC  sair
 """
 from pathlib import Path
-import math
 import random
 
 import glfw
 import glm
 from OpenGL.GL import *
 
+from camera import Camera, SEGUIR_GATO
 from criandoObjetos import catBed, mouse, tunnel
 from gato import Gato
 from malha import Cubo, MalhaOBJ, Shader, carregar_textura
@@ -69,7 +69,8 @@ def main():
     shader.sampler2D("uTextura", 0)
 
     dinheiro = 0
-    angulo_camera = 0.8
+    camera = Camera(quarto)
+    camera.modo = SEGUIR_GATO
 
     def tecla(janela, key, scancode, acao, mods):
         nonlocal dinheiro
@@ -102,30 +103,18 @@ def main():
         dt = min(agora - anterior, 0.05)
         anterior = agora
 
-        if glfw.get_key(janela, glfw.KEY_LEFT) == glfw.PRESS:
-            angulo_camera -= 1.5 * dt
-        if glfw.get_key(janela, glfw.KEY_RIGHT) == glfw.PRESS:
-            angulo_camera += 1.5 * dt
-
         gato.update(dt)
+        camera.atualizar(janela, dt, gato)
 
         w, h = glfw.get_framebuffer_size(janela)
         glViewport(0, 0, w, h)
         glClearColor(0.75, 0.82, 0.88, 1)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
-        # câmera girando em volta do gato
-        # [ALTERAÇÃO - merge] Distância e altura da câmera e posição da luz vieram da
-        # branch lights (1.75 / 1.0 e luz no centro do teto), que foram ajustadas para
-        # o quarto com paredes. Os valores da master (0.8 / 0.2) eram para o chão solto.
-        alvo = gato.posicao + glm.vec3(0, 0.2, 0)
-        olho = alvo + glm.vec3(1.75 * math.sin(angulo_camera),
-                               1.0, 1.75 * math.cos(angulo_camera))
         shader.usar()
-        shader.mat4("uView", glm.lookAt(olho, alvo, glm.vec3(0, 1, 0)))
-        shader.mat4("uProj", glm.perspective(
-            glm.radians(45), w / max(h, 1), 0.05, 50))
-        shader.vec3("uViewPos", olho)
+        shader.mat4("uView", camera.view())
+        shader.mat4("uProj", camera.projecao(w / max(h, 1)))
+        shader.vec3("uViewPos", camera.posicao_olho())
         shader.vec3("uLuz.posicao", (0.0, 5.0, 0.0))
         shader.vec3("uLuz.cor", (1, 1, 1))
         shader.vec3("uLuzAmbiente", (0.35, 0.35, 0.4))
