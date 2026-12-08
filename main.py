@@ -5,7 +5,7 @@ import glm
 from OpenGL.GL import *
 from malha import Cubo, Shader, carregar_textura
 from quarto import Quarto
-from cena import criar_moveis_iniciais
+from cena import criar_moveis_iniciais, criar_objeto, CATALOGO
 from camera import Camera, ISOMETRICA, SEGUIR_GATO
 from gato import Gato
 from luzes import Luz, PONTUAL, DIRECIONAL
