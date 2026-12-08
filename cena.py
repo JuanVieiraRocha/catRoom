@@ -29,6 +29,14 @@ CATALOGO = {
                 "lugar": "chao", "material": "madeira", "superficie": True},
 }
 
+# [ALTERAÇÃO - passo 5] Ordem fixa para as teclas 1..8 e grade de 25 cm no modo decorar
+ORDEM_CATALOGO = ["cama", "rato", "tunel", "abajur", "tapete", "mesinha"]
+GRADE = 0.25
+
+
+def na_grade(v):
+    return round(v / GRADE) * GRADE
+
 #
 # -----------------------------------------------------------------------------
 # CLASSE ObjetoCena

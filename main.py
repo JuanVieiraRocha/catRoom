@@ -5,7 +5,9 @@ import glm
 from OpenGL.GL import *
 from malha import Cubo, Shader, carregar_textura
 from quarto import Quarto
-from cena import criar_moveis_iniciais, criar_objeto, CATALOGO
+# [ALTERAÇÃO - passo 5] Importa ORDEM_CATALOGO e na_grade para escolher e posicionar na grade
+from cena import (criar_moveis_iniciais, criar_objeto, CATALOGO,
+                  ORDEM_CATALOGO, na_grade)
 from camera import Camera, ISOMETRICA, SEGUIR_GATO
 from gato import Gato
 from luzes import Luz, PONTUAL, DIRECIONAL
@@ -52,6 +54,11 @@ class Jogo:
         self.dinheiro = 0
         self.anterior = glfw.get_time()
         self.abajur_ligado = True
+        # [ALTERAÇÃO - passo 5] Estado da prévia de posicionamento no modo decorar
+        self.previa = None
+        self.original = None
+        self.posicao_valida = False
+        self.motivo = ""
         self.luzes = [
             Luz(PONTUAL, (0.9, 0.9, 0.85), posicao=(0, 3.5, 0), linear=0.09, quadratica=0.032),
             Luz(DIRECIONAL, (0.35, 0.40, 0.55), direcao=(-0.6, -0.5, 0.3)),
@@ -60,22 +67,34 @@ class Jogo:
         # 4. Callbacks de entrada
         glfw.set_key_callback(self.janela, self.tecla)
         glfw.set_scroll_callback(self.janela, self.rolar)
+        glfw.set_mouse_button_callback(self.janela, self.clicar)  # [ALTERAÇÃO - passo 5]
 
 # ------------------------------------------------------------ entrada
 
     def tecla(self, janela, key, scancode, acao, mods):     # passos 8 e 9
-        if acao != glfw.PRESS:
+        # [ALTERAÇÃO - passo 5] Aceita PRESS e REPEAT para segurar Q/E girar várias vezes
+        if acao == glfw.RELEASE:
             return
 
         # Teclas que valem nos dois modos
-        if key == glfw.KEY_ESCAPE: glfw.set_window_should_close(janela, True)
-        if key == glfw.KEY_TAB: self.camera.alternar()             # passo 8: troca de modo
+        if key == glfw.KEY_ESCAPE:
+            # [ALTERAÇÃO - passo 5] Esc primeiro cancela a prévia antes de fechar o jogo
+            if self.previa is not None:
+                self.cancelar_previa()
+                return
+            glfw.set_window_should_close(janela, True)
+        if key == glfw.KEY_TAB and acao == glfw.PRESS:
+            self.cancelar_previa()  # [ALTERAÇÃO - passo 5] não deixar prévia solta ao trocar de modo
+            self.camera.alternar()             # passo 8: troca de modo
         # [ALTERAÇÃO - passo 4] Tecla L alterna o abajur nos dois modos
-        if key == glfw.KEY_L: self.abajur_ligado = not self.abajur_ligado
+        if key == glfw.KEY_L and acao == glfw.PRESS:
+            self.abajur_ligado = not self.abajur_ligado
 
         # Passo 9: mapa de teclas separado por modo (acaba com os conflitos:
         # hoje W/S é zoom na isométrica e andar/sentar no gato)
         if self.camera.modo == SEGUIR_GATO:
+            if acao != glfw.PRESS:
+                return
             # mesmas teclas e mesma lógica de demo_gato.tecla()
             if key == glfw.KEY_W:
                 self.gato.ir_para(random.uniform(-2, 2), random.uniform(-2, 2))
@@ -93,6 +112,92 @@ class Jogo:
                 self.gato.trocar_pelagem("cinza")
             if key == glfw.KEY_3:
                 self.gato.trocar_pelagem("frajola")
+        else:
+            # [ALTERAÇÃO - passo 5] Modo decorar: escolher objeto (1..8) e mover/girar/escalar prévia
+            if glfw.KEY_1 <= key <= glfw.KEY_8 and acao == glfw.PRESS:
+                indice = key - glfw.KEY_1
+                if indice < len(ORDEM_CATALOGO):
+                    self.cancelar_previa()
+                    self.previa = criar_objeto(ORDEM_CATALOGO[indice])
+                    self.original = None
+            if self.previa is None:
+                return
+            dados = CATALOGO[self.previa.nome]
+            if key == glfw.KEY_Q:
+                self.previa.girar(90)
+            if key == glfw.KEY_E:
+                self.previa.girar(-90)
+            if key in (glfw.KEY_EQUAL, glfw.KEY_KP_ADD, glfw.KEY_X):
+                self.escalar_previa(1.1, dados)
+            if key in (glfw.KEY_MINUS, glfw.KEY_KP_SUBTRACT, glfw.KEY_Z):
+                self.escalar_previa(1 / 1.1, dados)
+            if key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
+                self.confirmar_previa()
+            if key in (glfw.KEY_DELETE, glfw.KEY_BACKSPACE):
+                self.previa = None
+                self.original = None
+
+    def escalar_previa(self, fator, dados):
+        atual = self.previa.escala.x
+        padrao = dados["escala"][0]
+        nova = atual * fator
+        if dados.get("escala_min", 0) * padrao <= nova <= dados.get("escala_max", 99) * padrao:
+            self.previa.redimensionar(fator)
+
+    def mouse_no_plano(self, altura=0.0):
+        x, y = glfw.get_cursor_pos(self.janela)
+        larg, alt = glfw.get_window_size(self.janela)
+        if larg == 0 or alt == 0:
+            return None
+        viewport = glm.vec4(0, 0, larg, alt)
+        view = self.camera.view()
+        proj = self.camera.projecao(larg / alt)
+        y_gl = alt - y
+        perto = glm.unProject(glm.vec3(x, y_gl, 0.0), view, proj, viewport)
+        longe = glm.unProject(glm.vec3(x, y_gl, 1.0), view, proj, viewport)
+        direcao = longe - perto
+        if abs(direcao.y) < 1e-6:
+            return None
+        t = (altura - perto.y) / direcao.y
+        if t < 0:
+            return None
+        return perto + direcao * t
+
+    def clicar(self, janela, botao, acao, mods):
+        if self.camera.modo != ISOMETRICA or acao != glfw.PRESS:
+            return
+        if botao == glfw.MOUSE_BUTTON_LEFT:
+            if self.previa is not None:
+                self.confirmar_previa()
+            else:
+                self.pegar_movel_sob_mouse()
+        if botao == glfw.MOUSE_BUTTON_RIGHT and self.previa is not None:
+            self.previa.girar(90)
+
+    def pegar_movel_sob_mouse(self):
+        ponto = self.mouse_no_plano(0.0)
+        if ponto is None:
+            return
+        for movel in reversed(self.moveis):
+            if movel.contem(ponto.x, ponto.z):
+                self.moveis.remove(movel)
+                self.original = movel.copia()
+                self.previa = movel
+                self.posicao_valida = True
+                return
+
+    def confirmar_previa(self):
+        if self.previa is None or not self.posicao_valida:
+            return
+        self.moveis.append(self.previa)
+        self.previa = None
+        self.original = None
+
+    def cancelar_previa(self):
+        if self.original is not None:
+            self.moveis.append(self.original)
+        self.previa = None
+        self.original = None
 
     def rolar(self, janela, xoffset, yoffset):
         if self.camera.modo == ISOMETRICA: 
@@ -103,6 +208,14 @@ class Jogo:
     def atualizar(self, dt):
         self.gato.update(dt)               # o gato anda sozinho também no modo decorar
         self.camera.atualizar(self.janela, dt, self.gato)
+        # [ALTERAÇÃO - passo 5] Atualiza a prévia sob o cursor do mouse na grade
+        if self.camera.modo == ISOMETRICA and self.previa is not None:
+            ponto = self.mouse_no_plano(0.0)
+            if ponto is not None:
+                self.previa.posicao.x = na_grade(ponto.x)
+                self.previa.posicao.z = na_grade(ponto.z)
+                self.previa.apoiar_em(0.0)
+                self.posicao_valida = True
 
     # [ALTERAÇÃO - passo 4] Vetor de luzes (teto + janela + abajures) e remoção da versão antiga duplicada
     def configurar_luzes(self):
@@ -157,6 +270,10 @@ class Jogo:
 
         for movel in self.moveis: 
             movel.desenhar(self.shader)
+
+        # [ALTERAÇÃO - passo 5] Desenha a prévia do móvel sendo posicionado
+        if self.previa is not None:
+            self.previa.desenhar(self.shader)
 
         # [ALTERAÇÃO - passo 4] Cubo emissivo na lâmpada do abajur quando ligado
         for luz in self.luzes_dos_abajures():
