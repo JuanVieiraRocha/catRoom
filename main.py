@@ -51,7 +51,7 @@ class Jogo:
         self.camera = Camera(self.quarto)
 
         # 3. Estado do jogo
-        self.dinheiro = 0
+        self.dinheiro = 30  # [ALTERAÇÃO - passo 8] Começa com $30 para comprar móveis no modo decorar
         self.anterior = glfw.get_time()
         self.abajur_ligado = True
         # [ALTERAÇÃO - passo 5] Estado da prévia de posicionamento no modo decorar
@@ -134,6 +134,9 @@ class Jogo:
             if key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
                 self.confirmar_previa()
             if key in (glfw.KEY_DELETE, glfw.KEY_BACKSPACE):
+                # [ALTERAÇÃO - passo 8] Devolve metade do preço ao remover móvel que já estava no quarto
+                if self.original is not None:
+                    self.dinheiro += CATALOGO[self.previa.nome].get("preco", 0) // 2
                 self.previa = None
                 self.original = None
 
@@ -180,15 +183,25 @@ class Jogo:
             return
         for movel in reversed(self.moveis):
             if movel.contem(ponto.x, ponto.z):
+                # [ALTERAÇÃO - passo 8] Recusa pegar móvel que tenha outro apoiado nele
+                if any(getattr(m, "apoiado_em", None) is movel for m in self.moveis):
+                    return
                 self.moveis.remove(movel)
                 self.original = movel.copia()
                 self.previa = movel
                 self.posicao_valida = True
                 return
 
+    # [ALTERAÇÃO - passo 8] Cobra o preço ao comprar item novo do catálogo; mover item existente é grátis
     def confirmar_previa(self):
         if self.previa is None or not self.posicao_valida:
             return
+        if self.original is None:
+            preco = CATALOGO[self.previa.nome].get("preco", 0)
+            if self.dinheiro < preco:
+                self.motivo = f"faltam ${preco - self.dinheiro}"
+                return
+            self.dinheiro -= preco
         self.moveis.append(self.previa)
         self.previa = None
         self.original = None
@@ -214,6 +227,12 @@ class Jogo:
             if ponto is not None:
                 ajustar_ao_lugar(self.previa, ponto, self.moveis, self.quarto)
                 self.posicao_valida, self.motivo = pode_colocar(self.previa, self.moveis, self.quarto)
+                # [ALTERAÇÃO - passo 8] Se for compra nova sem dinheiro suficiente, invalida a prévia (vermelha) e informa quanto falta
+                if self.posicao_valida and self.original is None:
+                    preco = CATALOGO[self.previa.nome].get("preco", 0)
+                    if self.dinheiro < preco:
+                        self.posicao_valida = False
+                        self.motivo = f"faltam ${preco - self.dinheiro}"
 
     # [ALTERAÇÃO - passo 4] Vetor de luzes (teto + janela + abajures) e remoção da versão antiga duplicada
     def configurar_luzes(self):
@@ -314,14 +333,18 @@ class Jogo:
                 self.cubo.desenhar(self.shader, glm.translate(luz.posicao) * glm.scale(glm.vec3(0.06)))
                 self.shader.bool("uEmissivo", False)
 
-        # [ALTERAÇÃO - passo 6] Título da janela com dicas de controle e motivo de posição inválida
+        # [ALTERAÇÃO - passo 6/8] Título da janela com dicas de controle, preço de compra e motivo de posição inválida
         if self.camera.modo == ISOMETRICA:
             if self.previa is None:
                 info = f"1-{len(ORDEM_CATALOGO)} escolhe | clique pega móvel"
-            elif self.posicao_valida:
-                info = f"{self.previa.nome}: clique coloca | Q/E gira | +/- escala"
             else:
-                info = f"{self.previa.nome}: não pode ({self.motivo})"
+                nome_preco = self.previa.nome
+                if self.original is None:
+                    nome_preco = f"{self.previa.nome} ${CATALOGO[self.previa.nome].get('preco', 0)}"
+                if self.posicao_valida:
+                    info = f"{nome_preco}: clique coloca | Q/E gira | +/- escala"
+                else:
+                    info = f"{nome_preco}: não pode ({self.motivo})"
             titulo = f"catRoom  |  decorar  |  {info}  |  dinheiro: ${self.dinheiro}"
         else:
             titulo = f"catRoom  |  brincar  |  {self.gato.estado}  |  dinheiro: ${self.dinheiro}"

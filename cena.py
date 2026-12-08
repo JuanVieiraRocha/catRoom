@@ -13,20 +13,21 @@ MATERIAIS = {  # especular brilho aparência
     "ceramica": (0.60, 48.0),
     "metal": (0.90, 96.0),  # reflexo forte e pequeno
 }
+# [ALTERAÇÃO - passo 8] Preços no catálogo para compra de móveis no modo decorar
 CATALOGO = {
     "cama":    {"arquivo": "CatBed.obj",         "posicao": (0.4, 0.0, 0.4),     "escala": (0.5, 0.5, 0.5),
-                "lugar": "chao", "material": "tecido"},
+                "lugar": "chao", "material": "tecido", "preco": 20},
     "rato":    {"arquivo": "mouse.obj",          "posicao": (0.4, 0.07, 0.4),    "escala": (0.16, 0.16, 0.16),
-                "lugar": "superficie_ou_chao", "material": "plastico"},
+                "lugar": "superficie_ou_chao", "material": "plastico", "preco": 5},
     "tunel":   {"arquivo": "tunnel.obj",         "posicao": (-1.0, 0.076, -0.5), "escala": (1.8, 1.8, 1.8),
-                "lugar": "chao", "material": "plastico"},
+                "lugar": "chao", "material": "plastico", "preco": 25},
     # [ALTERAÇÃO - passo 3/4] Abajur (lampRoundFloor) e móveis adicionais (rugRound, tableCoffee)
     "abajur":  {"arquivo": "lampRoundFloor.obj", "posicao": (-1.5, 0.0, -1.5),   "escala": (1.4, 1.4, 1.4),
-                "lugar": "superficie_ou_chao", "material": "metal", "luz": True},
+                "lugar": "superficie_ou_chao", "material": "metal", "luz": True, "preco": 30},
     "tapete":  {"arquivo": "rugRound.obj",       "posicao": (-0.5, 0.0, 0.5),  "escala": (1.5, 1.0, 1.5),
-                "lugar": "chao", "material": "tecido"},
+                "lugar": "chao", "material": "tecido", "preco": 15},
     "mesinha": {"arquivo": "tableCoffee.obj",    "posicao": (1.0, 0.0, -1.2),    "escala": (1.5, 1.5, 1.5),
-                "lugar": "chao", "material": "madeira", "superficie": True},
+                "lugar": "chao", "material": "madeira", "superficie": True, "preco": 20},
 }
 
 # [ALTERAÇÃO - passo 5] Ordem fixa para as teclas 1..8 e grade de 25 cm no modo decorar
