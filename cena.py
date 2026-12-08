@@ -32,10 +32,82 @@ CATALOGO = {
 # [ALTERAÇÃO - passo 5] Ordem fixa para as teclas 1..8 e grade de 25 cm no modo decorar
 ORDEM_CATALOGO = ["cama", "rato", "tunel", "abajur", "tapete", "mesinha"]
 GRADE = 0.25
+# [ALTERAÇÃO - passo 6] Espessura da parede para calcular a área útil do chão
+ESPESSURA_PAREDE = 0.13
 
 
 def na_grade(v):
     return round(v / GRADE) * GRADE
+
+
+# [ALTERAÇÃO - passo 6] Área útil do quarto descontando as paredes
+def area_util(quarto):
+    xmin, xmax, zmin, zmax = quarto.limites_chao
+    e = ESPESSURA_PAREDE
+    return xmin + e, xmax - e, zmin + e, zmax - e
+
+
+# [ALTERAÇÃO - passo 6] Ajusta posição/rotação da prévia conforme o lugar (chão, superfície ou parede)
+def ajustar_ao_lugar(obj, ponto, moveis, quarto):
+    lugar = obj.lugar
+    x, z = na_grade(ponto.x), na_grade(ponto.z)
+
+    if lugar == "parede":
+        xmin, xmax, zmin, zmax = area_util(quarto)
+        distancias = {
+            "norte": abs(z - zmin),
+            "sul": abs(z - zmax),
+            "oeste": abs(x - xmin),
+            "leste": abs(x - xmax),
+        }
+        parede = min(distancias, key=distancias.get)
+        obj.rotacao_y = {"norte": 0, "sul": 180, "oeste": 90, "leste": 270}[parede]
+        obj.posicao.x, obj.posicao.z = x, z
+        c = obj.caixa()
+        meia_prof_x = (c[1] - c[0]) / 2
+        meia_prof_z = (c[5] - c[4]) / 2
+        if parede == "norte":
+            obj.posicao.z = zmin + meia_prof_z
+        if parede == "sul":
+            obj.posicao.z = zmax - meia_prof_z
+        if parede == "oeste":
+            obj.posicao.x = xmin + meia_prof_x
+        if parede == "leste":
+            obj.posicao.x = xmax - meia_prof_x
+        obj.apoiado_em = None
+        obj.apoiar_em(CATALOGO[obj.nome].get("altura_parede", 1.2))
+        return
+
+    obj.posicao.x, obj.posicao.z = x, z
+
+    if lugar == "superficie_ou_chao":
+        for movel in moveis:
+            if CATALOGO[movel.nome].get("superficie") and movel.contem(x, z):
+                obj.apoiar_em(movel.topo())
+                obj.apoiado_em = movel
+                return
+    obj.apoiado_em = None
+    obj.apoiar_em(0.0)
+
+
+# [ALTERAÇÃO - passo 6] Verifica se o objeto pode ser colocado na posição atual e devolve o motivo
+def pode_colocar(obj, moveis, quarto):
+    x0, x1, y0, y1, z0, z1 = obj.caixa()
+    xmin, xmax, zmin, zmax = area_util(quarto)
+    if x0 < xmin or x1 > xmax or z0 < zmin or z1 > zmax:
+        return False, "fora do quarto"
+    if y1 > quarto.altura:
+        return False, "não cabe na altura"
+    for outro in moveis:
+        if outro is obj:
+            continue
+        if getattr(obj, "apoiado_em", None) is outro:
+            continue
+        if obj.lugar == "parede" and outro.lugar != "parede":
+            continue
+        if obj.sobrepoe(outro):
+            return False, f"em cima de {outro.nome}"
+    return True, ""
 
 #
 # -----------------------------------------------------------------------------
@@ -53,6 +125,7 @@ class ObjetoCena:
         self.escala = glm.vec3(escala)
         self.lugar = "chao"
         self.material = None
+        self.apoiado_em = None  # [ALTERAÇÃO - passo 6] móvel que serve de apoio (quando em superfície)
 
     def caixa(self):
         m = self.matriz_modelo()
@@ -86,6 +159,7 @@ class ObjetoCena:
                           self.rotacao_y, self.escala)
         novo.lugar = self.lugar
         novo.material = self.material
+        novo.apoiado_em = getattr(self, "apoiado_em", None)
         return novo
 
     def apoiar_em(self, altura_apoio):

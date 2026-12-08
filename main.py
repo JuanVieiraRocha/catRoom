@@ -5,9 +5,9 @@ import glm
 from OpenGL.GL import *
 from malha import Cubo, Shader, carregar_textura
 from quarto import Quarto
-# [ALTERAÇÃO - passo 5] Importa ORDEM_CATALOGO e na_grade para escolher e posicionar na grade
+# [ALTERAÇÃO - passo 6] Importa ajustar_ao_lugar, pode_colocar, area_util e GRADE para regras e grade
 from cena import (criar_moveis_iniciais, criar_objeto, CATALOGO,
-                  ORDEM_CATALOGO, na_grade)
+                  ORDEM_CATALOGO, ajustar_ao_lugar, pode_colocar, area_util, GRADE)
 from camera import Camera, ISOMETRICA, SEGUIR_GATO
 from gato import Gato
 from luzes import Luz, PONTUAL, DIRECIONAL
@@ -208,14 +208,12 @@ class Jogo:
     def atualizar(self, dt):
         self.gato.update(dt)               # o gato anda sozinho também no modo decorar
         self.camera.atualizar(self.janela, dt, self.gato)
-        # [ALTERAÇÃO - passo 5] Atualiza a prévia sob o cursor do mouse na grade
+        # [ALTERAÇÃO - passo 6] Ajusta a prévia ao lugar (chão/superfície/parede) e valida posição
         if self.camera.modo == ISOMETRICA and self.previa is not None:
             ponto = self.mouse_no_plano(0.0)
             if ponto is not None:
-                self.previa.posicao.x = na_grade(ponto.x)
-                self.previa.posicao.z = na_grade(ponto.z)
-                self.previa.apoiar_em(0.0)
-                self.posicao_valida = True
+                ajustar_ao_lugar(self.previa, ponto, self.moveis, self.quarto)
+                self.posicao_valida, self.motivo = pode_colocar(self.previa, self.moveis, self.quarto)
 
     # [ALTERAÇÃO - passo 4] Vetor de luzes (teto + janela + abajures) e remoção da versão antiga duplicada
     def configurar_luzes(self):
@@ -241,6 +239,25 @@ class Jogo:
                 luz.ligada = self.abajur_ligado
                 resultado.append(luz)
         return resultado
+
+    # [ALTERAÇÃO - passo 6] Grade no chão (25 cm) desenhada com Cubo e uEmissivo durante o posicionamento
+    def desenhar_grade(self):
+        xmin, xmax, zmin, zmax = area_util(self.quarto)
+        self.shader.material((0.95, 0.95, 0.95), 0.0, 1.0)
+        self.shader.bool("uEmissivo", True)
+        largura_x = xmax - xmin
+        largura_z = zmax - zmin
+        x = xmin
+        while x <= xmax + 1e-6:
+            m = glm.translate(glm.vec3(x, 0.003, (zmin + zmax) / 2)) * glm.scale(glm.vec3(0.01, 0.002, largura_z))
+            self.cubo.desenhar(self.shader, m)
+            x += GRADE
+        z = zmin
+        while z <= zmax + 1e-6:
+            m = glm.translate(glm.vec3((xmin + xmax) / 2, 0.003, z)) * glm.scale(glm.vec3(largura_x, 0.002, 0.01))
+            self.cubo.desenhar(self.shader, m)
+            z += GRADE
+        self.shader.bool("uEmissivo", False)
         
 
     def desenhar(self):
@@ -261,6 +278,9 @@ class Jogo:
             self.shader.float("uAlturaCorte", 0.6)
         self.quarto.desenhar(self.shader)
         self.shader.float("uAlturaCorte", 100.0)
+        # [ALTERAÇÃO - passo 6] Grade no chão aparece somente no modo decorar com prévia ativa
+        if self.camera.modo == ISOMETRICA and self.previa is not None:
+            self.desenhar_grade()
         # gato: mesma ordem de demo_gato.py (textura depois do quarto)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, self.textura_gato)
@@ -271,9 +291,20 @@ class Jogo:
         for movel in self.moveis: 
             movel.desenhar(self.shader)
 
-        # [ALTERAÇÃO - passo 5] Desenha a prévia do móvel sendo posicionado
+        # [ALTERAÇÃO - passo 6] Prévia transparente e colorida (verde se válida, vermelho se inválida)
         if self.previa is not None:
+            cor = (0.2, 0.9, 0.3) if self.posicao_valida else (0.95, 0.15, 0.15)
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glDepthMask(GL_FALSE)
+            self.shader.bool("uDestaque", True)
+            self.shader.vec3("uCorDestaque", cor)
+            self.shader.float("uAlfa", 0.6)
             self.previa.desenhar(self.shader)
+            self.shader.bool("uDestaque", False)
+            self.shader.float("uAlfa", 1.0)
+            glDepthMask(GL_TRUE)
+            glDisable(GL_BLEND)
 
         # [ALTERAÇÃO - passo 4] Cubo emissivo na lâmpada do abajur quando ligado
         for luz in self.luzes_dos_abajures():
@@ -283,9 +314,18 @@ class Jogo:
                 self.cubo.desenhar(self.shader, glm.translate(luz.posicao) * glm.scale(glm.vec3(0.06)))
                 self.shader.bool("uEmissivo", False)
 
-        modo = "decorar" if self.camera.modo == ISOMETRICA else "brincar"
-        glfw.set_window_title(self.janela,
-            f"catRoom  |  {modo}  |  {self.gato.estado}  |  dinheiro: ${self.dinheiro}")
+        # [ALTERAÇÃO - passo 6] Título da janela com dicas de controle e motivo de posição inválida
+        if self.camera.modo == ISOMETRICA:
+            if self.previa is None:
+                info = f"1-{len(ORDEM_CATALOGO)} escolhe | clique pega móvel"
+            elif self.posicao_valida:
+                info = f"{self.previa.nome}: clique coloca | Q/E gira | +/- escala"
+            else:
+                info = f"{self.previa.nome}: não pode ({self.motivo})"
+            titulo = f"catRoom  |  decorar  |  {info}  |  dinheiro: ${self.dinheiro}"
+        else:
+            titulo = f"catRoom  |  brincar  |  {self.gato.estado}  |  dinheiro: ${self.dinheiro}"
+        glfw.set_window_title(self.janela, titulo)
 
 # ------------------------------------------------------------ loop
 
