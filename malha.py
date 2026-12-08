@@ -145,12 +145,12 @@ vec3 calcular_luz(Luz luz, vec3 n, vec3 v, vec3 base) {
     vec3 l;
     float atenuacao = 1.0;
     if (luz.tipo == DIRECIONAL) {
-        l = normalize(-luz.direcao)
+        l = normalize(-luz.direcao);
     } else {
         vec3 paraLuz = luz.posicao - vPos;
         float d = length(paraLuz);
         l = paraLuz / d;
-        atenuacao = 1.0 / (luz.constante + luz.linear * d + luz.quadratica * d * d)
+        atenuacao = 1.0 / (luz.constante + luz.linear * d + luz.quadratica * d * d);
     }
     vec3 r = reflect(-l, n);
     vec3 difusa = max(dot(n, l), 0.0) * luz.cor * base;
