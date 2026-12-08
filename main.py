@@ -70,6 +70,8 @@ class Jogo:
         # Teclas que valem nos dois modos
         if key == glfw.KEY_ESCAPE: glfw.set_window_should_close(janela, True)
         if key == glfw.KEY_TAB: self.camera.alternar()             # passo 8: troca de modo
+        # [ALTERAÇÃO - passo 4] Tecla L alterna o abajur nos dois modos
+        if key == glfw.KEY_L: self.abajur_ligado = not self.abajur_ligado
 
         # Passo 9: mapa de teclas separado por modo (acaba com os conflitos:
         # hoje W/S é zoom na isométrica e andar/sentar no gato)
@@ -91,8 +93,6 @@ class Jogo:
                 self.gato.trocar_pelagem("cinza")
             if key == glfw.KEY_3:
                 self.gato.trocar_pelagem("frajola")
-            if key == glfw.KEY_L: 
-                self.abajur_ligado = not self.abajur_ligado
 
     def rolar(self, janela, xoffset, yoffset):
         if self.camera.modo == ISOMETRICA: 
@@ -104,32 +104,30 @@ class Jogo:
         self.gato.update(dt)               # o gato anda sozinho também no modo decorar
         self.camera.atualizar(self.janela, dt, self.gato)
 
+    # [ALTERAÇÃO - passo 4] Vetor de luzes (teto + janela + abajures) e remoção da versão antiga duplicada
     def configurar_luzes(self):
         luzes = self.luzes + self.luzes_dos_abajures()
         for i, luz in enumerate(luzes[:4]):
             luz.enviar(self.shader, i)
         self.shader.int("uNumLuzes", min(len(luzes), 4))
         self.shader.vec3("uLuzAmbiente", (0.25, 0.25, 0.30))
+        self.shader.float("uAlturaCorte", 100.0)
         self.shader.float("uAlfa", 1.0)
         self.shader.bool("uDestaque", False)
         self.shader.bool("uEmissivo", False)
-    
-# ------------------------------------------------------------ desenho
 
-    def configurar_luzes(self):
-        # mesmos valores de demo_gato.py e visaoIsometrica.py (eram iguais nos dois)
-        self.shader.vec3("uLuz.posicao", (0.0, 5.0, 0.0))
-        self.shader.vec3("uLuz.cor", (1, 1, 1))
-        self.shader.vec3("uLuzAmbiente", (0.35, 0.35, 0.4))
+# ------------------------------------------------------------ desenho
 
     def luzes_dos_abajures(self):
         resultado = []
         for movel in self.moveis:
             if movel.nome == "abajur":
-                luz = Luz(PONTUAL, (1.0, 0.6, 0.25), posicao=movel.posicao + glm.vec3(0, 0.3, 0), linear=0.7, quadratica= 1.8)
+                x0, x1, y0, y1, z0, z1 = movel.caixa()
+                pos = glm.vec3((x0 + x1) / 2, y0 + (y1 - y0) * 0.82, (z0 + z1) / 2)
+                luz = Luz(PONTUAL, (1.0, 0.6, 0.25), posicao=pos, linear=0.7, quadratica=1.8)
                 luz.ligada = self.abajur_ligado
                 resultado.append(luz)
-            return resultado
+        return resultado
         
 
     def desenhar(self):
@@ -159,6 +157,14 @@ class Jogo:
 
         for movel in self.moveis: 
             movel.desenhar(self.shader)
+
+        # [ALTERAÇÃO - passo 4] Cubo emissivo na lâmpada do abajur quando ligado
+        for luz in self.luzes_dos_abajures():
+            if luz.ligada:
+                self.shader.bool("uEmissivo", True)
+                self.shader.material((1.0, 0.85, 0.5))
+                self.cubo.desenhar(self.shader, glm.translate(luz.posicao) * glm.scale(glm.vec3(0.06)))
+                self.shader.bool("uEmissivo", False)
 
         modo = "decorar" if self.camera.modo == ISOMETRICA else "brincar"
         glfw.set_window_title(self.janela,

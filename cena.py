@@ -5,25 +5,36 @@ from malha import MalhaOBJ, carregar_textura
 #
 PASTA_OBJ = Path(__file__).resolve().parent / "objects"
 PASTA_TEX = PASTA_OBJ.parent / "textures"
-MATERIAIS = { # especular brilho aparência
-    "madeira": (0.15, 8.0), # fosca, reflexo largo e fraco
-    "tecido": (0.02, 2.0), # quase sem brilho
+MATERIAIS = {  # especular brilho aparência
+    "madeira": (0.15, 8.0),  # fosca, reflexo largo e fraco
+    "tecido": (0.02, 2.0),  # quase sem brilho
     "papelao": (0.05, 4.0),
-    "plastico": (0.50, 32.0), # reflexo médio
+    "plastico": (0.50, 32.0),  # reflexo médio
     "ceramica": (0.60, 48.0),
-    "metal": (0.90, 96.0), # reflexo forte e pequeno
+    "metal": (0.90, 96.0),  # reflexo forte e pequeno
 }
 CATALOGO = {
-    "cama":  {"arquivo": "CatBed.obj", "posicao": (0.4, 0.0, 0.4),     "escala": (0.5, 0.5, 0.5)},
-    "rato":  {"arquivo": "mouse.obj",  "posicao": (0.4, 0.07, 0.4),    "escala": (0.16, 0.16, 0.16)},
-    "tunel": {"arquivo": "tunnel.obj", "posicao": (-0.2, 0.076, -0.2), "escala": (1.8, 1.8, 1.8)},
-    # os 4 objetos novos entram aqui (pote, novelo, caixa, abajur)
+    "cama":    {"arquivo": "CatBed.obj",         "posicao": (0.4, 0.0, 0.4),     "escala": (0.5, 0.5, 0.5),
+                "lugar": "chao", "material": "tecido"},
+    "rato":    {"arquivo": "mouse.obj",          "posicao": (0.4, 0.07, 0.4),    "escala": (0.16, 0.16, 0.16),
+                "lugar": "superficie_ou_chao", "material": "plastico"},
+    "tunel":   {"arquivo": "tunnel.obj",         "posicao": (-1.0, 0.076, -0.5), "escala": (1.8, 1.8, 1.8),
+                "lugar": "chao", "material": "plastico"},
+    # [ALTERAÇÃO - passo 3/4] Abajur (lampRoundFloor) e móveis adicionais (rugRound, tableCoffee)
+    "abajur":  {"arquivo": "lampRoundFloor.obj", "posicao": (-1.5, 0.0, -1.5),   "escala": (1.4, 1.4, 1.4),
+                "lugar": "superficie_ou_chao", "material": "metal", "luz": True},
+    "tapete":  {"arquivo": "rugRound.obj",       "posicao": (-0.5, 0.0, 0.5),  "escala": (1.5, 1.0, 1.5),
+                "lugar": "chao", "material": "tecido"},
+    "mesinha": {"arquivo": "tableCoffee.obj",    "posicao": (1.0, 0.0, -1.2),    "escala": (1.5, 1.5, 1.5),
+                "lugar": "chao", "material": "madeira", "superficie": True},
 }
 
 #
 # -----------------------------------------------------------------------------
 # CLASSE ObjetoCena
 # -----------------------------------------------------------------------------
+
+
 class ObjetoCena:
 
     def __init__(self, nome, malha, posicao=(0, 0, 0), rotacao_y=0.0, escala=(1, 1, 1)):
@@ -44,11 +55,14 @@ class ObjetoCena:
                 for z in (mn.z, mx.z):
                     p = m * glm.vec4(x, y, z, 1.0)
                     cantos.append(p)
-        xs = [c.x for c in cantos]; ys = [c.y for c in cantos]; zs = [c.z for c in cantos]
+        xs = [c.x for c in cantos]
+        ys = [c.y for c in cantos]
+        zs = [c.z for c in cantos]
         return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
 
     def sobrepoe(self, outro):
-        a = self.caixa(); b = outro.caixa()
+        a = self.caixa()
+        b = outro.caixa()
         folga = 0.01
         return (a[0] < b[1] - folga and a[1] > b[0] + folga and a[4] < b[5] - folga and a[5] > b[4] + folga)
 
@@ -60,7 +74,8 @@ class ObjetoCena:
         return c[0] <= x <= c[1] and c[4] <= z <= c[5]
 
     def copia(self):
-        novo = ObjetoCena(self.nome, self.malha, self.posicao, self.rotacao_y, self.escala)
+        novo = ObjetoCena(self.nome, self.malha, self.posicao,
+                          self.rotacao_y, self.escala)
         novo.lugar = self.lugar
         novo.material = self.material
         return novo
@@ -82,8 +97,10 @@ class ObjetoCena:
         self.malha.desenhar(shader, self.matriz_modelo())
 
      # Usados mais tarde no modo decorar (mover / girar / escalar):
-    def mover(self, dx, dz):        self.posicao.x += dx ; self.posicao.z += dz
-    def girar(self, graus):         self.rotacao_y = (self.rotacao_y + graus) % 360
+    def mover(self, dx, dz):        self.posicao.x += dx; self.posicao.z += dz
+    def girar(self, graus):         self.rotacao_y = (
+        self.rotacao_y + graus) % 360
+
     def redimensionar(self, fator): self.escala *= fator
 
 # -----------------------------------------------------------------------------
@@ -91,11 +108,14 @@ class ObjetoCena:
 # -----------------------------------------------------------------------------
 # Se dois objetos usam o mesmo .obj, a malha deve ir para a GPU uma vez só.
 
+
 _malhas = {}   # dicionário: nome do arquivo -> MalhaOBJ
+
 
 def carregar_malha(arquivo_obj, textura=None, material=None):
     if arquivo_obj not in _malhas:
-        cena = pywavefront.Wavefront(str(PASTA_OBJ / arquivo_obj), collect_faces=True)
+        cena = pywavefront.Wavefront(
+            str(PASTA_OBJ / arquivo_obj), collect_faces=True)
         especular, brilho = MATERIAIS.get(material, (0.1, 8.0))
         _malhas[arquivo_obj] = MalhaOBJ(cena, textura, especular, brilho)
     return _malhas[arquivo_obj]
@@ -109,13 +129,26 @@ def carregar_malha(arquivo_obj, textura=None, material=None):
 # Posições convertidas do chão antigo para o quarto novo, subtraindo
 # (1.1, 1.0, 1.1) dos valores de criandoObjetos.py:
 #
+
+
 def criar_objeto(nome):
     dados = CATALOGO[nome]
     textura = None
     if "textura" in dados:
         textura = carregar_textura(str(PASTA_TEX / dados["textura"]))
     malha = carregar_malha(dados["arquivo"], textura, dados.get("material"))
-    return ObjetoCena(nome, malha, dados["posicao"], 0.0, dados["escala"])
+    obj = ObjetoCena(nome, malha, dados["posicao"], 0.0, dados["escala"])
+    obj.lugar = dados.get("lugar", "chao")
+    obj.material = dados.get("material")
+    return obj
+
 
 def criar_moveis_iniciais():
-    return [criar_objeto("cama"), criar_objeto("rato"), criar_objeto("tunel")]
+    return [
+        criar_objeto("cama"),
+        criar_objeto("rato"),
+        criar_objeto("tunel"),
+        criar_objeto("abajur"),
+        criar_objeto("tapete"),
+        criar_objeto("mesinha"),
+    ]

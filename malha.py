@@ -347,7 +347,6 @@ class MalhaOBJ:
 
                 vao = criar_vao(vertices)
                 self.partes.append((vao, len(vertices), tuple(cor)))
-                posicoes = dados[:, inicio:inicio + tamanho]
                 todas_posicoes.append(posicoes)
         pts = np.concatenate(todas_posicoes)
         self.minimo = glm.vec3(*pts.min(axis = 0))
