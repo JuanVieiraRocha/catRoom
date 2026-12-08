@@ -21,19 +21,16 @@ CATALOGO = {
                 "lugar": "superficie_ou_chao", "material": "plastico", "preco": 5},
     "tunel":   {"arquivo": "tunnel.obj",         "posicao": (-1.0, 0.076, -0.5), "escala": (1.8, 1.8, 1.8),
                 "lugar": "chao", "material": "plastico", "preco": 25},
-    # [ALTERAÇÃO - passo 3/4] Abajur (lampRoundFloor) e móveis adicionais (rugRound, tableCoffee)
     "abajur":  {"arquivo": "lampRoundFloor.obj", "posicao": (-1.5, 0.0, -1.5),   "escala": (1.4, 1.4, 1.4),
                 "lugar": "superficie_ou_chao", "material": "metal", "luz": True, "preco": 30},
     "tapete":  {"arquivo": "rugRound.obj",       "posicao": (-0.5, 0.0, 0.5),  "escala": (1.5, 1.0, 1.5),
                 "lugar": "chao", "material": "tecido", "preco": 15},
     "mesinha": {"arquivo": "tableCoffee.obj",    "posicao": (1.0, 0.0, -1.2),    "escala": (1.5, 1.5, 1.5),
-                "lugar": "chao", "material": "madeira", "superficie": True, "preco": 20},
+                "lugar": "chao", "material": "ceramica", "superficie": True, "preco": 20},
 }
 
-# [ALTERAÇÃO - passo 5] Ordem fixa para as teclas 1..8 e grade de 25 cm no modo decorar
 ORDEM_CATALOGO = ["cama", "rato", "tunel", "abajur", "tapete", "mesinha"]
 GRADE = 0.25
-# [ALTERAÇÃO - passo 6] Espessura da parede para calcular a área útil do chão
 ESPESSURA_PAREDE = 0.13
 
 
@@ -41,14 +38,12 @@ def na_grade(v):
     return round(v / GRADE) * GRADE
 
 
-# [ALTERAÇÃO - passo 6] Área útil do quarto descontando as paredes
 def area_util(quarto):
     xmin, xmax, zmin, zmax = quarto.limites_chao
     e = ESPESSURA_PAREDE
     return xmin + e, xmax - e, zmin + e, zmax - e
 
 
-# [ALTERAÇÃO - passo 6] Ajusta posição/rotação da prévia conforme o lugar (chão, superfície ou parede)
 def ajustar_ao_lugar(obj, ponto, moveis, quarto):
     lugar = obj.lugar
     x, z = na_grade(ponto.x), na_grade(ponto.z)
@@ -91,7 +86,6 @@ def ajustar_ao_lugar(obj, ponto, moveis, quarto):
     obj.apoiar_em(0.0)
 
 
-# [ALTERAÇÃO - passo 6] Verifica se o objeto pode ser colocado na posição atual e devolve o motivo
 def pode_colocar(obj, moveis, quarto):
     x0, x1, y0, y1, z0, z1 = obj.caixa()
     xmin, xmax, zmin, zmax = area_util(quarto)
@@ -110,11 +104,6 @@ def pode_colocar(obj, moveis, quarto):
             return False, f"em cima de {outro.nome}"
     return True, ""
 
-#
-# -----------------------------------------------------------------------------
-# CLASSE ObjetoCena
-# -----------------------------------------------------------------------------
-
 
 class ObjetoCena:
 
@@ -126,7 +115,7 @@ class ObjetoCena:
         self.escala = glm.vec3(escala)
         self.lugar = "chao"
         self.material = None
-        self.apoiado_em = None  # [ALTERAÇÃO - passo 6] móvel que serve de apoio (quando em superfície)
+        self.apoiado_em = None
 
     def caixa(self):
         m = self.matriz_modelo()
@@ -179,17 +168,13 @@ class ObjetoCena:
     def desenhar(self, shader):
         self.malha.desenhar(shader, self.matriz_modelo())
 
-     # Usados mais tarde no modo decorar (mover / girar / escalar):
+    # Usados mais tarde no modo decorar (mover / girar / escalar):
     def mover(self, dx, dz):        self.posicao.x += dx; self.posicao.z += dz
     def girar(self, graus):         self.rotacao_y = (
         self.rotacao_y + graus) % 360
 
     def redimensionar(self, fator): self.escala *= fator
 
-# -----------------------------------------------------------------------------
-# CARREGAR UMA MALHA SÓ UMA VEZ
-# -----------------------------------------------------------------------------
-# Se dois objetos usam o mesmo .obj, a malha deve ir para a GPU uma vez só.
 
 
 _malhas = {}   # dicionário: nome do arquivo -> MalhaOBJ
@@ -205,14 +190,6 @@ def carregar_malha(arquivo_obj, textura=None, material=None):
 
 # IMPORTANTE: MalhaOBJ cria VAO/VBO, então carregar_malha só pode ser chamada
 # DEPOIS que a janela GLFW e o contexto OpenGL existem (dentro de Jogo.__init__).
-
-# -----------------------------------------------------------------------------
-# CATÁLOGO (substitui criandoObjetos.py)
-# -----------------------------------------------------------------------------
-# Posições convertidas do chão antigo para o quarto novo, subtraindo
-# (1.1, 1.0, 1.1) dos valores de criandoObjetos.py:
-#
-
 
 def criar_objeto(nome):
     dados = CATALOGO[nome]

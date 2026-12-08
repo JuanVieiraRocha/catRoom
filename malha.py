@@ -267,9 +267,6 @@ class Cubo:
 
 
 class MalhaOBJ:
-    # [ALTERAÇÃO - passo 3] Ficou a versão da master (lê as cores de cada material do
-    # MTL e calcula normais quando faltam). Da versão da branch lights veio a ideia da
-    # textura, agora como parâmetro opcional: textura = id devolvido por carregar_textura().
     def __init__(self, cena, textura=None, especular=0.1, brilho=8.0):
         self.partes = []
         self.textura = textura
@@ -353,8 +350,6 @@ class MalhaOBJ:
         self.maximo = glm.vec3(*pts.max(axis = 0))
     def desenhar(self, shader, modelo):
         shader.mat4("uModel", modelo)
-        # [ALTERAÇÃO - passo 3] glActiveTexture + glBindTexture no lugar de
-        # glBindTextureUnit, que é do OpenGL 4.5 (a janela pede contexto 3.3).
         if self.textura is not None:
             glActiveTexture(GL_TEXTURE0)
             glBindTexture(GL_TEXTURE_2D, self.textura)

@@ -5,32 +5,30 @@ import glm
 from OpenGL.GL import *
 from malha import Cubo, Shader, carregar_textura
 from quarto import Quarto
-# [ALTERAÇÃO - passo 6] Importa ajustar_ao_lugar, pode_colocar, area_util e GRADE para regras e grade
-from cena import (criar_moveis_iniciais, criar_objeto, CATALOGO,
-                  ORDEM_CATALOGO, ajustar_ao_lugar, pode_colocar, area_util, GRADE)
+from cena import (criar_moveis_iniciais, criar_objeto, CATALOGO, ORDEM_CATALOGO, ajustar_ao_lugar, pode_colocar, area_util, GRADE)
 from camera import Camera, ISOMETRICA, SEGUIR_GATO
 from gato import Gato
 from luzes import Luz, PONTUAL, DIRECIONAL
 
 PASTA = Path(__file__).resolve().parent
-MATERIAIS = { # especular brilho aparência
-    "madeira": (0.15, 8.0), # fosca, reflexo largo e fraco
-    "tecido": (0.02, 2.0), # quase sem brilho
+MATERIAIS = { 
+    "madeira": (0.15, 8.0), 
+    "tecido": (0.02, 2.0), 
     "papelao": (0.05, 4.0),
-    "plastico": (0.50, 32.0), # reflexo médio
+    "plastico": (0.50, 32.0), 
     "ceramica": (0.60, 48.0),
-    "metal": (0.90, 96.0), # reflexo forte e pequeno
+    "metal": (0.90, 96.0),
 }
 
 
 # -----------------------------------------------------------------------------
-# CLASSE Jogo  (passo 7)
+# CLASSE Jogo
 # -----------------------------------------------------------------------------
 
 class Jogo:
 
     def __init__(self):
-       # 1. Janela: o mesmo bloco de demo_gato.py / visaoIsometrica.py
+       # Configurações de Janela
         glfw.init()
         glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 3)
         glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 3)
@@ -41,7 +39,7 @@ class Jogo:
         glfw.swap_interval(1)
         glEnable(GL_DEPTH_TEST)
 
-        # 2. Recursos criados UMA vez (só depois do contexto existir)
+        # Recursos criados UMA vez (só depois do contexto existir)
         self.shader = Shader()
         self.cubo = Cubo()
         self.quarto = Quarto()
@@ -50,11 +48,9 @@ class Jogo:
         self.textura_gato = carregar_textura(str(PASTA / "textures" / "pelagemGato.jpg"))
         self.camera = Camera(self.quarto)
 
-        # 3. Estado do jogo
-        self.dinheiro = 30  # [ALTERAÇÃO - passo 8] Começa com $30 para comprar móveis no modo decorar
+        self.dinheiro = 30
         self.anterior = glfw.get_time()
         self.abajur_ligado = True
-        # [ALTERAÇÃO - passo 5] Estado da prévia de posicionamento no modo decorar
         self.previa = None
         self.original = None
         self.posicao_valida = False
@@ -67,35 +63,28 @@ class Jogo:
         # 4. Callbacks de entrada
         glfw.set_key_callback(self.janela, self.tecla)
         glfw.set_scroll_callback(self.janela, self.rolar)
-        glfw.set_mouse_button_callback(self.janela, self.clicar)  # [ALTERAÇÃO - passo 5]
+        glfw.set_mouse_button_callback(self.janela, self.clicar)
 
-# ------------------------------------------------------------ entrada
+# entradas
 
-    def tecla(self, janela, key, scancode, acao, mods):     # passos 8 e 9
-        # [ALTERAÇÃO - passo 5] Aceita PRESS e REPEAT para segurar Q/E girar várias vezes
+    def tecla(self, janela, key, scancode, acao, mods):
         if acao == glfw.RELEASE:
             return
 
-        # Teclas que valem nos dois modos
         if key == glfw.KEY_ESCAPE:
-            # [ALTERAÇÃO - passo 5] Esc primeiro cancela a prévia antes de fechar o jogo
             if self.previa is not None:
                 self.cancelar_previa()
                 return
             glfw.set_window_should_close(janela, True)
         if key == glfw.KEY_TAB and acao == glfw.PRESS:
-            self.cancelar_previa()  # [ALTERAÇÃO - passo 5] não deixar prévia solta ao trocar de modo
-            self.camera.alternar()             # passo 8: troca de modo
-        # [ALTERAÇÃO - passo 4] Tecla L alterna o abajur nos dois modos
+            self.cancelar_previa()
+            self.camera.alternar()
         if key == glfw.KEY_L and acao == glfw.PRESS:
             self.abajur_ligado = not self.abajur_ligado
 
-        # Passo 9: mapa de teclas separado por modo (acaba com os conflitos:
-        # hoje W/S é zoom na isométrica e andar/sentar no gato)
         if self.camera.modo == SEGUIR_GATO:
             if acao != glfw.PRESS:
                 return
-            # mesmas teclas e mesma lógica de demo_gato.tecla()
             if key == glfw.KEY_W:
                 self.gato.ir_para(random.uniform(-2, 2), random.uniform(-2, 2))
             if key == glfw.KEY_S:
@@ -113,7 +102,6 @@ class Jogo:
             if key == glfw.KEY_3:
                 self.gato.trocar_pelagem("frajola")
         else:
-            # [ALTERAÇÃO - passo 5] Modo decorar: escolher objeto (1..8) e mover/girar/escalar prévia
             if glfw.KEY_1 <= key <= glfw.KEY_8 and acao == glfw.PRESS:
                 indice = key - glfw.KEY_1
                 if indice < len(ORDEM_CATALOGO):
@@ -134,7 +122,6 @@ class Jogo:
             if key in (glfw.KEY_ENTER, glfw.KEY_KP_ENTER):
                 self.confirmar_previa()
             if key in (glfw.KEY_DELETE, glfw.KEY_BACKSPACE):
-                # [ALTERAÇÃO - passo 8] Devolve metade do preço ao remover móvel que já estava no quarto
                 if self.original is not None:
                     self.dinheiro += CATALOGO[self.previa.nome].get("preco", 0) // 2
                 self.previa = None
@@ -192,7 +179,6 @@ class Jogo:
                 self.posicao_valida = True
                 return
 
-    # [ALTERAÇÃO - passo 8] Cobra o preço ao comprar item novo do catálogo; mover item existente é grátis
     def confirmar_previa(self):
         if self.previa is None or not self.posicao_valida:
             return
@@ -216,25 +202,22 @@ class Jogo:
         if self.camera.modo == ISOMETRICA: 
             self.camera.zoom(yoffset)
 
-# ------------------------------------------------------------ update
+# update
 
     def atualizar(self, dt):
-        self.gato.update(dt)               # o gato anda sozinho também no modo decorar
+        self.gato.update(dt)
         self.camera.atualizar(self.janela, dt, self.gato)
-        # [ALTERAÇÃO - passo 6] Ajusta a prévia ao lugar (chão/superfície/parede) e valida posição
         if self.camera.modo == ISOMETRICA and self.previa is not None:
             ponto = self.mouse_no_plano(0.0)
             if ponto is not None:
                 ajustar_ao_lugar(self.previa, ponto, self.moveis, self.quarto)
                 self.posicao_valida, self.motivo = pode_colocar(self.previa, self.moveis, self.quarto)
-                # [ALTERAÇÃO - passo 8] Se for compra nova sem dinheiro suficiente, invalida a prévia (vermelha) e informa quanto falta
                 if self.posicao_valida and self.original is None:
                     preco = CATALOGO[self.previa.nome].get("preco", 0)
                     if self.dinheiro < preco:
                         self.posicao_valida = False
                         self.motivo = f"faltam ${preco - self.dinheiro}"
 
-    # [ALTERAÇÃO - passo 4] Vetor de luzes (teto + janela + abajures) e remoção da versão antiga duplicada
     def configurar_luzes(self):
         luzes = self.luzes + self.luzes_dos_abajures()
         for i, luz in enumerate(luzes[:4]):
@@ -246,7 +229,7 @@ class Jogo:
         self.shader.bool("uDestaque", False)
         self.shader.bool("uEmissivo", False)
 
-# ------------------------------------------------------------ desenho
+# desenho
 
     def luzes_dos_abajures(self):
         resultado = []
@@ -259,7 +242,6 @@ class Jogo:
                 resultado.append(luz)
         return resultado
 
-    # [ALTERAÇÃO - passo 6] Grade no chão (25 cm) desenhada com Cubo e uEmissivo durante o posicionamento
     def desenhar_grade(self):
         xmin, xmax, zmin, zmax = area_util(self.quarto)
         self.shader.material((0.95, 0.95, 0.95), 0.0, 1.0)
@@ -284,7 +266,7 @@ class Jogo:
         if largura == 0 or altura == 0:
             return   # janela minimizada
         glViewport(0, 0, largura, altura)
-        glClearColor(0.10, 0.22, 0.07, 1.0)        # escolher uma cor (gato usava azul claro, isométrica verde)
+        glClearColor(0.10, 0.22, 0.07, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
         self.shader.usar()
@@ -297,7 +279,7 @@ class Jogo:
             self.shader.float("uAlturaCorte", 0.6)
         self.quarto.desenhar(self.shader)
         self.shader.float("uAlturaCorte", 100.0)
-        # [ALTERAÇÃO - passo 6] Grade no chão aparece somente no modo decorar com prévia ativa
+
         if self.camera.modo == ISOMETRICA and self.previa is not None:
             self.desenhar_grade()
         # gato: mesma ordem de demo_gato.py (textura depois do quarto)
@@ -310,7 +292,6 @@ class Jogo:
         for movel in self.moveis: 
             movel.desenhar(self.shader)
 
-        # [ALTERAÇÃO - passo 6] Prévia transparente e colorida (verde se válida, vermelho se inválida)
         if self.previa is not None:
             cor = (0.2, 0.9, 0.3) if self.posicao_valida else (0.95, 0.15, 0.15)
             glEnable(GL_BLEND)
@@ -325,7 +306,6 @@ class Jogo:
             glDepthMask(GL_TRUE)
             glDisable(GL_BLEND)
 
-        # [ALTERAÇÃO - passo 4] Cubo emissivo na lâmpada do abajur quando ligado
         for luz in self.luzes_dos_abajures():
             if luz.ligada:
                 self.shader.bool("uEmissivo", True)
@@ -333,7 +313,6 @@ class Jogo:
                 self.cubo.desenhar(self.shader, glm.translate(luz.posicao) * glm.scale(glm.vec3(0.06)))
                 self.shader.bool("uEmissivo", False)
 
-        # [ALTERAÇÃO - passo 6/8] Título da janela com dicas de controle, preço de compra e motivo de posição inválida
         if self.camera.modo == ISOMETRICA:
             if self.previa is None:
                 info = f"1-{len(ORDEM_CATALOGO)} escolhe | clique pega móvel"
@@ -350,7 +329,7 @@ class Jogo:
             titulo = f"catRoom  |  brincar  |  {self.gato.estado}  |  dinheiro: ${self.dinheiro}"
         glfw.set_window_title(self.janela, titulo)
 
-# ------------------------------------------------------------ loop
+# loop
 
     def rodar(self):
         while not glfw.window_should_close(self.janela):
@@ -363,9 +342,6 @@ class Jogo:
             glfw.swap_buffers(self.janela)
         glfw.terminate()
 
-# -----------------------------------------------------------------------------
-# PONTO DE ENTRADA
-# -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
     Jogo().rodar()
